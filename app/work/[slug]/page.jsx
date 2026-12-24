@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { SantaHat } from "@/components/holiday/SantaHat";
 import { SoundControls } from "@/components/holiday/SoundControls";
 import { Icon } from "@/components/Icon";
 import { ProjectMark, ProjectStatus } from "@/components/ProjectBits";
@@ -95,6 +96,7 @@ export default async function CaseStudyPage({ params }) {
       <header className="detail-header">
         <div className="header-brand">
           <StudioLogo />
+          {site.holiday && <SantaHat />}
         </div>
         <div className="header-actions">
           {site.holiday && <SoundControls />}

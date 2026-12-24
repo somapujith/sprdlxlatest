@@ -6,6 +6,7 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useContactOpen } from "@/components/ContactProvider";
 import { DetailDialog } from "@/components/DetailDialog";
+import { SantaHat } from "@/components/holiday/SantaHat";
 import { SoundControls } from "@/components/holiday/SoundControls";
 import { Icon } from "@/components/Icon";
 import { SceneLoader } from "@/components/SceneLoader";
@@ -714,6 +715,7 @@ export function ExperienceShell({ children, contactEmail }) {
           <a className="header-logo" href="/" aria-label={`${site.name}, home`}>
             <img src={site.logo} alt="" width={873} height={774} loading="eager" decoding="async" />
           </a>
+          {site.holiday && <SantaHat />}
         </div>
         <nav aria-label="Main navigation">
           {NAV_ITEMS.map(([id, label, href]) => (

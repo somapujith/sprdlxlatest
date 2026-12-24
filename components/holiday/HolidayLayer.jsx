@@ -175,10 +175,28 @@ export function HolidayLayer() {
     sound.restore();
     const gestures = ["pointerdown", "pointerup", "click", "keydown"];
     const release = () => gestures.forEach((name) => window.removeEventListener(name, unlock, true));
-    const unlock = async () => {
-      if (await sound.unlock()) release();
+    const unlock = async (event) => {
+      // The sound buttons decide for themselves; starting the music here would
+      // make the same click stop it again.
+      const ownControl = !!event.target.closest?.(".holiday-sound");
+      if (!(await sound.unlock())) return;
+      release();
+      if (!ownControl) sound.autoplay();
     };
     gestures.forEach((name) => window.addEventListener(name, unlock, true));
+
+    // Music by default: right away where the browser allows sound without a
+    // click, otherwise with the first click, tap or key above. It waits for the
+    // loading curtain, because building the scene would make it stutter.
+    let opening = 0;
+    const openMusic = () => {
+      if (document.hidden || document.querySelector(".site-loader:not(.is-opening)")) {
+        opening = setTimeout(openMusic, 400);
+        return;
+      }
+      sound.prime().then(() => sound.autoplay());
+    };
+    opening = setTimeout(openMusic, 400);
 
     let last = window.scrollY;
     const wind = setInterval(() => {
@@ -203,7 +221,7 @@ export function HolidayLayer() {
       const control = event.target.closest?.(CONTROL);
       if (!control || control.matches(".sleigh-target")) return;
       fieldRef.current?.shed(control); // a press shakes its snow loose
-      if (control.matches(".tree-hold, .flake-button")) return;
+      if (control.matches(".tree-hold, .flake-button, .santa-hat")) return;
       sound.tap();
       if (event.detail > 0) snow.glints(event.clientX, event.clientY, 7);
     };
@@ -213,6 +231,7 @@ export function HolidayLayer() {
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       release();
+      clearTimeout(opening);
       clearInterval(wind);
       document.removeEventListener("pointerover", onOver);
       document.removeEventListener("click", onClick, true);

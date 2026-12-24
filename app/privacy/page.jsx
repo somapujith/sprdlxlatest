@@ -1,3 +1,4 @@
+import { SantaHat } from "@/components/holiday/SantaHat";
 import { SoundControls } from "@/components/holiday/SoundControls";
 import { Icon } from "@/components/Icon";
 import { site } from "@/data/site";
@@ -32,6 +33,7 @@ export default function PrivacyPage() {
       <header className="detail-header">
         <div className="header-brand">
           <StudioLogo />
+          {site.holiday && <SantaHat />}
         </div>
         <div className="header-actions">
           {site.holiday && <SoundControls />}
@@ -164,8 +166,9 @@ export default function PrivacyPage() {
           </p>
           {site.holiday && (
             <p>
-              The holiday edition of this site plays sounds. If you turn them off or on, your browser remembers that
-              one choice in its local storage. It stays on your device, is never sent to us, and goes away when you
+              The holiday edition of this site plays music and sounds. If you turn them off or on, your browser
+              remembers that choice in its local storage. Until you close the tab, it also remembers which carol was
+              playing, or that you stopped it. Both stay on your device, are never sent to us, and go away when you
               clear this site’s data.
             </p>
           )}
