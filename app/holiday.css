@@ -221,13 +221,40 @@
 }
 
 .holiday-sound button:hover {
-    color: #fff;
-    background: #ffffff14
+    color: #fff
+}
+
+.holiday-sound .sound-carol {
+    padding-inline: 6px 8px
+}
+
+/* The icon sits in its own disc, clear of the pill's edge and its snow. */
+.sound-badge {
+    background: #ffffff14;
+    border-radius: 50%;
+    flex: none;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    transition: background .2s, color .2s;
+    display: grid
+}
+
+.sound-carol:hover .sound-badge {
+    background: #ffffff2b
 }
 
 .holiday-sound .sound-carol[aria-pressed=true] {
+    color: #ffdb9c
+}
+
+.sound-carol[aria-pressed=true] .sound-badge {
     color: #2a1a02;
     background: var(--gold)
+}
+
+.sound-carol[aria-pressed=true]:hover .sound-badge {
+    background: #ffd68c
 }
 
 /* Wide enough for "Carol of the Bells"; longer titles never reach the nav. */
@@ -774,6 +801,10 @@
     .sound-tune {
         display: none
     }
+
+    .holiday-sound .sound-carol {
+        padding-inline: 7px
+    }
 }
 
 /* Too narrow to centre the nav on the page: it takes its own place between
@@ -852,7 +883,7 @@
         display: none
     }
 
-    .holiday-sound button {
+    .holiday-sound .sound-toggle {
         padding: 0 10px
     }
 }

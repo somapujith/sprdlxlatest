@@ -19,9 +19,11 @@ export function SoundControls() {
         title={playing ? `Stop ${tune}` : "Play a carol"}
         onClick={() => sound.toggleCarol()}
       >
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          {playing ? <path d="M8 5v14M16 5v14" /> : <path d="M9 18V6l10-2v11.5M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Zm10-2.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z" />}
-        </svg>
+        <span className="sound-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth={playing ? 3.4 : 1.7} strokeLinecap="round" strokeLinejoin="round">
+            {playing ? <path d="M8 6v12M16 6v12" /> : <path d="M9 18V6l10-2v11.5M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Zm10-2.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z" />}
+          </svg>
+        </span>
         <span className="sound-tune">{playing ? tune : "Play a carol"}</span>
       </button>
       <button type="button" className="sound-toggle" aria-pressed={enabled} aria-label="Sound" title={enabled ? "Mute sound" : "Turn sound on"} onClick={() => sound.toggle()}>
