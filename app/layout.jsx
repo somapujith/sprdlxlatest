@@ -4,6 +4,7 @@ import { HolidayLayer } from "@/components/holiday/HolidayLayer";
 import { site } from "@/data/site";
 import { jsonLd, organizationSchema, pageMetadata, websiteSchema } from "@/lib/seo";
 import "./globals.css";
+import "./loader.css";
 import "./holiday.css";
 import "./holiday-tree.css";
 import "./holiday-village.css";

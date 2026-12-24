@@ -8,6 +8,7 @@ import { useContactOpen } from "@/components/ContactProvider";
 import { DetailDialog } from "@/components/DetailDialog";
 import { SoundControls } from "@/components/holiday/SoundControls";
 import { Icon } from "@/components/Icon";
+import { SceneLoader } from "@/components/SceneLoader";
 import { SceneControls } from "@/components/SceneControls";
 import { projects } from "@/data/projects";
 import { site } from "@/data/site";
@@ -451,6 +452,8 @@ export function ExperienceShell({ children, contactEmail }) {
 
   const [ready, setReady] = useState(false); // scene rendered its first frame
   const [mounted, setMounted] = useState(false);
+  const [loadStage, setLoadStage] = useState(0); // steps of the scene that are built
+  const [belowHero, setBelowHero] = useState(false); // landed on a later section
   const [staticChoice, setStaticChoice] = useState(false); // user picked the static view
   const [failed, setFailed] = useState(false); // scene errored or timed out
   const [reduced, setReduced] = useState(false);
@@ -520,6 +523,15 @@ export function ExperienceShell({ children, contactEmail }) {
     updateMotion();
     motionQuery.addEventListener("change", updateMotion);
     setMounted(true);
+    // The hash scroll above, or a scroll position the browser restores, can
+    // land below the hero. Nobody else scrolls while the loading curtain is up.
+    const checkLanding = () => {
+      if (runtime.selected >= 0 || !(trackRef.current?.getBoundingClientRect().bottom < innerHeight / 2)) return;
+      window.removeEventListener("scroll", checkLanding);
+      setBelowHero(true);
+    };
+    window.addEventListener("scroll", checkLanding, { passive: true });
+    checkLanding();
 
     const updateVisibility = () => {
       const rect = trackRef.current?.getBoundingClientRect();
@@ -543,6 +555,7 @@ export function ExperienceShell({ children, contactEmail }) {
     if (trackRef.current) observer.observe(trackRef.current);
 
     return () => {
+      window.removeEventListener("scroll", checkLanding);
       observer.disconnect();
       motionQuery.removeEventListener("change", updateMotion);
       document.removeEventListener("visibilitychange", updateVisibility);
@@ -694,6 +707,7 @@ export function ExperienceShell({ children, contactEmail }) {
         Skip to the ventures
       </a>
       <PerfOverlay runtime={runtime} />
+      <SceneLoader stage={loadStage} ready={ready || staticView} skip={belowHero} />
 
       <header className={`site-header${activeSection === "studio" ? " on-studio" : ""}`}>
         <div className="header-brand">
@@ -791,6 +805,7 @@ export function ExperienceShell({ children, contactEmail }) {
                 <SceneBoundary onError={fail}>
                   <OrbitCanvas
                     runtime={runtime}
+                    onProgress={setLoadStage}
                     onReady={onReady}
                     onError={fail}
                     onSelect={selectIndex}

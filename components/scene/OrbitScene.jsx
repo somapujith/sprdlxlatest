@@ -310,7 +310,7 @@ function impactDistance(meteor, direction, margin = 0.006) {
   return high;
 }
 
-export function OrbitScene({ runtime, onReady, onError, onSelect, exploreTouch, onChapter, onFinale }) {
+export function OrbitScene({ runtime, onProgress, onReady, onError, onSelect, exploreTouch, onChapter, onFinale }) {
   const { gl, scene, camera, size, invalidate, setDpr, events } = useThree();
 
   const scratch = useMemo(() => ({ projected: new Vector3(), corner: new Vector3(), lookTarget: new Vector3() }), []);
@@ -460,16 +460,19 @@ export function OrbitScene({ runtime, onReady, onError, onSelect, exploreTouch, 
     // between its bigger steps, so the page stays responsive while it loads.
     const breathe = () => (site.holiday ? new Promise((resolve) => setTimeout(resolve)) : null);
     const prepare = async () => {
+      onProgress?.(1);
       await breathe();
       if (!alive) return;
       environment = site.holiday ? await createHolidayEnvironment(gl) : createStudioEnvironment(gl);
       if (!alive) return environment.dispose();
       scene.environment = environment.texture;
       scene.environmentIntensity = 1.25;
+      onProgress?.(2);
       await breathe();
       if (!alive) return;
       await Promise.all([gl.compileAsync(scene, camera), winter?.compile(gl)]);
       if (!alive) return;
+      onProgress?.(3);
       state.shadersReady = true;
       state.tier.settle = 1.2;
       invalidate();
@@ -565,7 +568,7 @@ export function OrbitScene({ runtime, onReady, onError, onSelect, exploreTouch, 
       document.removeEventListener("visibilitychange", visibility);
       runtime.invalidate = () => {};
     };
-  }, [gl, scene, camera, onReady, onError, runtime, invalidate, state, winter]);
+  }, [gl, scene, camera, onProgress, onReady, onError, runtime, invalidate, state, winter]);
 
   useEffect(
     () => () => {

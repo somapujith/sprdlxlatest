@@ -1,0 +1,399 @@
+/* The loading curtain (components/SceneLoader.jsx). Until the scene is ready,
+   only transform and opacity animate, so it keeps moving while the main thread
+   is busy building the 3D scene. */
+
+@property --hole {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0px
+}
+
+.site-loader {
+    --ball: min(56vw, 38vh, 310px);
+    --middle: 46%;
+    --dark: #07090d;
+    --lift: #17202d;
+    --light-low: #2c5f8f;
+    --light-high: #a9d2ee;
+    --bead: #dfe9f2;
+    z-index: 60;
+    color: #e6eef6;
+    animation: 0s 14s forwards loader-giveup;
+    position: fixed;
+    inset: 0;
+    overflow: hidden
+}
+
+.holiday .site-loader {
+    --dark: #050a13;
+    --lift: #11304a;
+    --light-low: #0c7a5c;
+    --light-high: #7af0c4;
+    --bead: #ffc561
+}
+
+/* If the script never arrives, the page must not stay covered. */
+@keyframes loader-giveup {
+    to { visibility: hidden }
+}
+
+.is-curtained {
+    overflow: hidden
+}
+
+/* A venture opened by its link sits in the top layer, above the curtain. */
+.is-curtained .detail-dialog {
+    opacity: 0
+}
+
+/* ---------------------------------------------------------- night and snow */
+
+/* The mask only opens at the end, but it is there from the start: preparing it
+   can take the browser a few hundred milliseconds, which would show then. */
+.loader-night {
+    --hole: -4px;
+    -webkit-mask-image: radial-gradient(circle at 50% var(--middle), #0000 var(--hole), #000 calc(var(--hole) + 1.5px));
+    mask-image: radial-gradient(circle at 50% var(--middle), #0000 var(--hole), #000 calc(var(--hole) + 1.5px));
+    background: radial-gradient(circle at 50% var(--middle), var(--lift), var(--dark) min(72vmax, 900px));
+    position: absolute;
+    inset: 0;
+    overflow: hidden
+}
+
+/* One tile of scattered flakes, drifting down by exactly its own height. */
+.loader-snow {
+    opacity: .55;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='620' height='620' fill='%23fff'%3E%3Ccircle cx='439' cy='517' r='0.8' opacity='1.0'/%3E%3Ccircle cx='124' cy='414' r='0.8' opacity='0.8'/%3E%3Ccircle cx='98' cy='436' r='1.3' opacity='0.8'/%3E%3Ccircle cx='274' cy='532' r='1.5' opacity='0.4'/%3E%3Ccircle cx='320' cy='589' r='1.3' opacity='0.6'/%3E%3Ccircle cx='191' cy='585' r='0.8' opacity='0.8'/%3E%3Ccircle cx='519' cy='102' r='1.0' opacity='0.5'/%3E%3Ccircle cx='336' cy='229' r='1.4' opacity='1.0'/%3E%3Ccircle cx='198' cy='550' r='0.8' opacity='0.4'/%3E%3Ccircle cx='410' cy='492' r='1.4' opacity='1.0'/%3E%3Ccircle cx='529' cy='168' r='1.3' opacity='1.0'/%3E%3Ccircle cx='63' cy='307' r='0.8' opacity='0.4'/%3E%3Ccircle cx='298' cy='414' r='1.5' opacity='0.4'/%3E%3Ccircle cx='313' cy='612' r='1.3' opacity='0.7'/%3E%3Ccircle cx='154' cy='390' r='0.9' opacity='0.8'/%3E%3Ccircle cx='400' cy='244' r='1.3' opacity='0.6'/%3E%3Ccircle cx='291' cy='512' r='0.9' opacity='0.5'/%3E%3Ccircle cx='355' cy='270' r='1.4' opacity='0.5'/%3E%3Ccircle cx='232' cy='41' r='1.1' opacity='0.6'/%3E%3Ccircle cx='279' cy='471' r='0.7' opacity='1.0'/%3E%3Ccircle cx='439' cy='499' r='1.1' opacity='0.7'/%3E%3Ccircle cx='255' cy='247' r='0.9' opacity='0.5'/%3E%3Ccircle cx='185' cy='210' r='1.4' opacity='0.9'/%3E%3Ccircle cx='396' cy='16' r='0.9' opacity='0.7'/%3E%3Ccircle cx='427' cy='261' r='1.2' opacity='0.9'/%3E%3Ccircle cx='169' cy='238' r='1.3' opacity='0.6'/%3E%3Ccircle cx='445' cy='247' r='0.7' opacity='0.7'/%3E%3Ccircle cx='47' cy='483' r='1.4' opacity='0.7'/%3E%3Ccircle cx='553' cy='136' r='1.1' opacity='0.5'/%3E%3Ccircle cx='36' cy='507' r='0.7' opacity='1.0'/%3E%3Ccircle cx='345' cy='432' r='0.7' opacity='0.9'/%3E%3Ccircle cx='489' cy='69' r='0.8' opacity='0.4'/%3E%3Ccircle cx='312' cy='54' r='1.3' opacity='0.7'/%3E%3Ccircle cx='434' cy='161' r='1.2' opacity='0.6'/%3E%3Ccircle cx='400' cy='256' r='1.5' opacity='0.9'/%3E%3Ccircle cx='512' cy='213' r='0.9' opacity='0.4'/%3E%3Ccircle cx='86' cy='594' r='0.9' opacity='0.9'/%3E%3Ccircle cx='147' cy='383' r='0.9' opacity='0.5'/%3E%3C/svg%3E");
+    background-size: 620px 620px;
+    animation: 26s linear infinite loader-fall;
+    position: absolute;
+    inset: -620px 0 0
+}
+
+.loader-snow.is-near {
+    opacity: .75;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='780' height='780' fill='%23fff'%3E%3Ccircle cx='580' cy='473' r='3.1' opacity='0.5'/%3E%3Ccircle cx='214' cy='54' r='1.9' opacity='1.0'/%3E%3Ccircle cx='439' cy='371' r='2.1' opacity='0.8'/%3E%3Ccircle cx='535' cy='126' r='1.7' opacity='0.5'/%3E%3Ccircle cx='634' cy='569' r='2.0' opacity='0.5'/%3E%3Ccircle cx='242' cy='528' r='2.8' opacity='0.5'/%3E%3Ccircle cx='259' cy='188' r='3.1' opacity='0.7'/%3E%3Ccircle cx='728' cy='192' r='2.6' opacity='0.7'/%3E%3Ccircle cx='722' cy='286' r='2.0' opacity='0.9'/%3E%3Ccircle cx='738' cy='397' r='2.1' opacity='0.4'/%3E%3Ccircle cx='347' cy='716' r='2.2' opacity='0.6'/%3E%3Ccircle cx='439' cy='189' r='1.8' opacity='0.7'/%3E%3Ccircle cx='749' cy='676' r='2.1' opacity='0.9'/%3E%3C/svg%3E");
+    background-size: 780px 780px;
+    animation: 17s linear infinite loader-fall-near;
+    inset: -780px 0 0
+}
+
+@keyframes loader-fall {
+    to { transform: translate3d(0, 620px, 0) }
+}
+
+@keyframes loader-fall-near {
+    to { transform: translate3d(0, 780px, 0) }
+}
+
+html:not(.holiday) .loader-snow {
+    animation: none
+}
+
+/* --------------------------------------------------------------- the ball */
+
+.loader-hang {
+    transform-origin: 50% 0;
+    width: var(--ball);
+    height: calc(var(--middle) + var(--ball) / 2);
+    margin-left: calc(var(--ball) / -2);
+    position: absolute;
+    top: 0;
+    left: 50%
+}
+
+.holiday .loader-hang {
+    animation: 3.4s ease-in-out infinite alternate loader-swing
+}
+
+@keyframes loader-swing {
+    from { transform: rotate(2.6deg) }
+    to { transform: rotate(-2.6deg) }
+}
+
+.loader-thread {
+    background: linear-gradient(#e6b35500, #e6b355cc);
+    width: 1px;
+    position: absolute;
+    top: 0;
+    bottom: calc(var(--ball) * 1.12);
+    left: calc(50% - .5px)
+}
+
+.loader-ball {
+    width: var(--ball);
+    height: var(--ball);
+    position: absolute;
+    bottom: 0;
+    left: 0
+}
+
+.loader-inside {
+    isolation: isolate;
+    background: radial-gradient(circle at 50% 38%, #ffffff14, #0000 60%), color-mix(in srgb, var(--lift) 55%, var(--dark));
+    border-radius: 50%;
+    position: absolute;
+    inset: 0;
+    overflow: hidden
+}
+
+.loader-inside img {
+    width: 40%;
+    height: auto;
+    display: block;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%)
+}
+
+/* Creeps up by itself; .is-full lifts the inner layer the rest of the way. */
+.loader-rise {
+    animation: 5.5s cubic-bezier(.15, .55, .35, 1) both loader-rise;
+    position: absolute;
+    inset: 0
+}
+
+@keyframes loader-rise {
+    from { transform: translate3d(0, 96%, 0) }
+    to { transform: translate3d(0, 24%, 0) }
+}
+
+.loader-light {
+    background: linear-gradient(var(--light-high), color-mix(in srgb, var(--light-high) 35%, var(--light-low)) 5%, var(--light-low) 17%, color-mix(in srgb, var(--light-low) 55%, var(--dark)) 42%, color-mix(in srgb, var(--light-low) 75%, var(--dark)) 70%);
+    height: 220%;
+    transition: transform .34s cubic-bezier(.3, .1, .3, 1);
+    position: absolute;
+    inset: 0 0 auto
+}
+
+.loader-light svg {
+    fill: var(--light-high);
+    width: 400%;
+    height: 9%;
+    animation: 2.6s linear infinite loader-wave;
+    position: absolute;
+    bottom: calc(100% - 1px);
+    left: 0
+}
+
+@keyframes loader-wave {
+    to { transform: translate3d(-50%, 0, 0) }
+}
+
+.is-full .loader-light,
+.is-opening .loader-light {
+    transform: translate3d(0, -52%, 0)
+}
+
+/* Flakes tumbling inside the glass. */
+.loader-flurry {
+    background-image: radial-gradient(circle at 20% 30%, #fff 0 1.4px, #0000 2.4px), radial-gradient(circle at 64% 16%, #fffd 0 1.1px, #0000 2px), radial-gradient(circle at 82% 60%, #fff 0 1.7px, #0000 2.7px), radial-gradient(circle at 38% 78%, #fffc 0 1.2px, #0000 2.1px);
+    background-size: 90px 90px;
+    animation: 16s linear infinite orbit-loading;
+    position: absolute;
+    inset: -22%
+}
+
+.loader-flurry.is-back {
+    opacity: .5;
+    background-size: 64px 64px;
+    animation: 23s linear infinite reverse orbit-loading
+}
+
+html:not(.holiday) .loader-flurry {
+    opacity: .3
+}
+
+/* Rim, a paned window on the upper left, and a soft bounce below. */
+.loader-glass {
+    background: radial-gradient(ellipse 15% 9% at 31% 22%, #fffffff0, #ffffff4d 55%, #0000), radial-gradient(ellipse 46% 26% at 34% 17%, #ffffff42, #0000 72%), radial-gradient(circle at 50% 50%, #0000 61%, #ffffff3d 69%, #ffffff10 71%), radial-gradient(ellipse 48% 14% at 58% 93%, #ffffff36, #0000 72%);
+    box-shadow: inset -12px -18px 44px #0007, 0 0 90px -18px var(--light-high);
+    border-radius: 50%;
+    position: absolute;
+    inset: 0
+}
+
+.loader-cap {
+    background: linear-gradient(90deg, #7d5518, #f7d58a 28%, #c98f35 52%, #ffe9b4 74%, #7d5518);
+    border-radius: 5px 5px 3px 3px;
+    width: 17%;
+    height: 9.5%;
+    margin-left: -8.5%;
+    position: absolute;
+    bottom: 98%;
+    left: 50%
+}
+
+.loader-cap:before {
+    content: "";
+    border: 2px solid #e6b355;
+    border-radius: 50%;
+    width: 30%;
+    aspect-ratio: 1;
+    position: absolute;
+    bottom: 88%;
+    left: 50%;
+    transform: translateX(-50%)
+}
+
+/* ---------------------------------------------------------------- caption */
+
+.loader-note {
+    text-align: center;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    font-size: 15px;
+    display: flex;
+    position: absolute;
+    top: calc(var(--middle) + var(--ball) / 2 + clamp(28px, 6vh, 56px));
+    left: 0;
+    right: 0
+}
+
+.loader-bulbs {
+    gap: 14px;
+    display: flex
+}
+
+.loader-bulbs i {
+    background: var(--bead);
+    opacity: .2;
+    border-radius: 48% 48% 52% 52% / 36% 36% 64% 64%;
+    width: 8px;
+    height: 11px;
+    transition: opacity .3s;
+    box-shadow: 0 0 12px 1px var(--bead)
+}
+
+.loader-bulbs i.is-lit {
+    opacity: 1
+}
+
+.holiday .loader-bulbs i:nth-child(2) { --bead: #ff4154 }
+.holiday .loader-bulbs i:nth-child(3) { --bead: #35d98b }
+.holiday .loader-bulbs i:nth-child(4) { --bead: #62b6ff }
+
+.loader-caption {
+    animation: .4s ease-out both loader-caption
+}
+
+@keyframes loader-caption {
+    from {
+        opacity: 0;
+        transform: translateY(6px)
+    }
+}
+
+/* Only offered when a slow device or connection makes it worth having. */
+.loader-skip {
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    background: #ffffff14;
+    border: 1px solid #ffffff2e;
+    border-radius: 99px;
+    min-height: 44px;
+    padding: 0 22px;
+    font-size: 14px;
+    animation: .4s 4s both loader-skip;
+    position: absolute;
+    bottom: max(28px, env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%)
+}
+
+.loader-skip:hover {
+    background: #ffffff26
+}
+
+@keyframes loader-skip {
+    from {
+        opacity: 0;
+        visibility: hidden
+    }
+}
+
+/* ---------------------------------------------------------------- opening */
+
+/* The glass clears, the page shows inside it, and the ball swallows the view. */
+.site-loader.is-opening {
+    pointer-events: none
+}
+
+.is-opening .loader-night {
+    animation: 1.25s both loader-iris
+}
+
+@keyframes loader-iris {
+    0% {
+        --hole: -4px;
+        animation-timing-function: step-start
+    }
+    1% {
+        --hole: calc(var(--ball) / 2 - 2px);
+        animation-timing-function: linear
+    }
+    34% {
+        --hole: calc(var(--ball) / 2 - 2px);
+        animation-timing-function: cubic-bezier(.6, 0, .75, .5)
+    }
+    100% { --hole: 85vmax }
+}
+
+.is-opening .loader-hang {
+    animation: none;
+    transition: transform .3s ease-out
+}
+
+.is-opening .loader-inside {
+    opacity: 0;
+    transition: opacity .42s ease-out
+}
+
+.is-opening .loader-ball {
+    animation: .82s .42s cubic-bezier(.6, 0, .75, .5) both loader-through
+}
+
+@keyframes loader-through {
+    55%, to { opacity: 0 }
+    to { transform: scale(var(--grow, 8)) }
+}
+
+.is-opening .loader-thread,
+.is-opening .loader-note,
+.is-opening .loader-skip {
+    opacity: 0;
+    animation: none;
+    transition: opacity .25s
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .site-loader *,
+    .site-loader :before {
+        animation: none !important
+    }
+
+    .loader-skip {
+        display: none
+    }
+
+    .loader-rise {
+        transform: translate3d(0, 45%, 0)
+    }
+
+    .site-loader.is-opening {
+        opacity: 0;
+        transition: opacity .4s
+    }
+}
+
+/* Venture names wait for their ornaments. */
+.object-labels {
+    transition: opacity .3s
+}
+
+.scene-surface:not(.scene-ready)~.object-labels {
+    opacity: 0
+}
