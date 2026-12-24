@@ -586,6 +586,15 @@
     will-change: transform
 }
 
+/* Keyboard focus follows the hat's own shape, not a tilted box around it. */
+.holiday .santa-hat:focus-visible {
+    outline-color: transparent
+}
+
+.santa-hat:focus-visible svg {
+    filter: drop-shadow(0 0 1px var(--gold)) drop-shadow(0 0 1px var(--gold)) drop-shadow(0 0 5px var(--gold))
+}
+
 .hat-pom {
     transform-origin: 104px 46px;
     transition: transform .5s cubic-bezier(.3, 2.4, .5, 1)

@@ -8,37 +8,32 @@ const AWAY = 4200; // how long the logo goes bareheaded
 const LAUGH = [130, 480, 830]; // when each "ho" lands in the recording; see .hat-laugh too
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** A tossed hat: up, over and off the bottom of the screen, tumbling. */
-function toss(drop) {
-  const seconds = 1.7;
-  const lift = 620 + Math.random() * 120;
-  const pull = (2 * (drop + lift * seconds)) / seconds ** 2;
-  const drift = Math.min(innerWidth * 0.42, 210 + Math.random() * 190);
-  const spin = 560 + Math.random() * 300;
-  const frames = Array.from({ length: 25 }, (_, i) => {
-    const t = (i / 24) * seconds;
-    const y = -lift * t + 0.5 * pull * t * t;
-    return { transform: `translate(${((drift * t) / seconds).toFixed(1)}px, ${y.toFixed(1)}px) rotate(${((spin * t) / seconds).toFixed(1)}deg)` };
-  });
-  return [frames, { duration: seconds * 1000, fill: "forwards" }];
-}
+// It pops up off the logo and is gone, right there.
+const POP = [
+  [
+    { transform: "none", opacity: 1, easing: "ease-out" },
+    { transform: "translate(0, 3px) scale(1.14, .78)", opacity: 1, offset: 0.2, easing: "cubic-bezier(.2, .8, .3, 1)" },
+    { transform: "translate(4px, -15px) rotate(14deg) scale(1.16)", opacity: 1, offset: 0.62, easing: "ease-in" },
+    { transform: "translate(6px, -20px) rotate(30deg) scale(.2)", opacity: 0 },
+  ],
+  { duration: 480, fill: "forwards" },
+];
 
-// It comes back down swaying like a leaf, then squashes onto the logo.
+// It pops back on the same way, and squashes onto the logo.
 const RETURN = [
   [
-    { transform: "translate(34px, -150px) rotate(26deg)", easing: "ease-in-out" },
-    { transform: "translate(-20px, -96px) rotate(-20deg)", offset: 0.34, easing: "ease-in-out" },
-    { transform: "translate(13px, -44px) rotate(14deg)", offset: 0.64, easing: "ease-in" },
-    { transform: "translate(0, 3px) scale(1.12, .8)", offset: 0.84, easing: "ease-out" },
-    { transform: "translate(0, -5px) scale(.96, 1.07)", offset: 0.92, easing: "ease-in-out" },
-    { transform: "none" },
+    { transform: "translate(4px, -16px) rotate(20deg) scale(.2)", opacity: 0, easing: "ease-out" },
+    { transform: "translate(2px, -13px) rotate(8deg) scale(1.12)", opacity: 1, offset: 0.4, easing: "ease-in" },
+    { transform: "translate(0, 3px) scale(1.12, .8)", opacity: 1, offset: 0.66, easing: "ease-out" },
+    { transform: "translate(0, -3px) scale(.96, 1.07)", opacity: 1, offset: 0.84, easing: "ease-in-out" },
+    { transform: "none", opacity: 1 },
   ],
-  { duration: 1500, fill: "forwards" },
+  { duration: 620, fill: "forwards" },
 ];
 
 /**
  * Santa's hat, worn by the S of the header logo. Placed right after the logo's link. Tap it
- * and it flies off to a "ho ho ho", then finds its way back.
+ * and it pops off to a "ho ho ho", then pops back on.
  */
 export function SantaHat() {
   const hatRef = useRef(null);
@@ -58,7 +53,7 @@ export function SantaHat() {
     snow.glints(box.left + box.width / 2, box.top + box.height / 2, 14);
     const flight = calm
       ? art.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250, fill: "forwards" })
-      : art.animate(...toss(innerHeight - box.top + 80));
+      : art.animate(...POP);
 
     // The very first sound on a page can take a moment to open.
     await Promise.race([sound.hohoho(), wait(1200)]);
@@ -80,7 +75,7 @@ export function SantaHat() {
     const landing = calm
       ? art.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250 })
       : art.animate(...RETURN);
-    if (!calm) setTimeout(() => aliveRef.current && sound.sleighBells(0.5, -0.7), 1250);
+    if (!calm) setTimeout(() => aliveRef.current && sound.sleighBells(0.5, -0.7), 380);
     await landing.finished.catch(() => {});
     landing.cancel();
     busyRef.current = false;
@@ -106,7 +101,16 @@ export function SantaHat() {
 
   return (
     <>
-      <button ref={hatRef} type="button" className="santa-hat" aria-label="Knock Santa’s hat off" onPointerEnter={() => sound.prepareLaugh()} onClick={knock}>
+      <button
+        ref={hatRef}
+        type="button"
+        className="santa-hat"
+        aria-label="Knock Santa’s hat off"
+        onPointerEnter={() => sound.prepareLaugh()}
+        // A click leaves no focus behind, or the next key press would outline the empty spot.
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={knock}
+      >
         <svg viewBox="0 0 124 92" aria-hidden="true">
           <defs>
             <linearGradient id="hat-felt" x1="0" y1="0" x2=".55" y2="1">
