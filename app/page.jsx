@@ -1,4 +1,7 @@
 import { ExperienceShell } from "@/components/ExperienceShell";
+import { LightTree } from "@/components/holiday/LightTree";
+import { Snowflake } from "@/components/holiday/Snowflake";
+import { Village } from "@/components/holiday/Village";
 import { Icon } from "@/components/Icon";
 import { ProjectMark, ProjectStatus } from "@/components/ProjectBits";
 import { projects } from "@/data/projects";
@@ -148,6 +151,8 @@ export default function HomePage() {
             </div>
           </section>
 
+          {site.holiday && <LightTree />}
+
           <section id="studio" className="studio-section section-space" aria-labelledby="studio-heading">
             <div className="section-topline">
               <span className="eyebrow">INSIDE SPRDLX</span>
@@ -168,6 +173,7 @@ export default function HomePage() {
                   See the portfolio <Icon />
                 </a>
               </div>
+              {site.holiday && <Snowflake />}
             </div>
             <div className="studio-disciplines">
               {disciplines.map((discipline, index) => (
@@ -196,7 +202,7 @@ export default function HomePage() {
                 <span>One playbook.</span>
               </h2>
               <p className="about-lead">
-                Fund software, an AI writing tool, a pixel-art game, vegan skincare. The categories change. The
+                Fund software, an AI writing tool, multiplayer games, vegan skincare. The categories change. The
                 discipline doesn’t: every venture starts from one sharp, specific need.
               </p>
             </div>
@@ -264,6 +270,7 @@ export default function HomePage() {
                 ))}
               </span>
             </div>
+            {site.holiday && <Village />}
           </footer>
         </div>
       </ExperienceShell>

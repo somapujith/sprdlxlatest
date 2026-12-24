@@ -6,10 +6,13 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useContactOpen } from "@/components/ContactProvider";
 import { DetailDialog } from "@/components/DetailDialog";
+import { SoundControls } from "@/components/holiday/SoundControls";
 import { Icon } from "@/components/Icon";
 import { SceneControls } from "@/components/SceneControls";
 import { projects } from "@/data/projects";
 import { site } from "@/data/site";
+import { snow } from "@/lib/holiday/snow";
+import { sound } from "@/lib/holiday/sound";
 import { closeStrategy, resolveProject, sceneIndices } from "@/lib/gestures";
 
 // Window events shared with the 3D scene.
@@ -559,6 +562,13 @@ export function ExperienceShell({ children, contactEmail }) {
     runtime.cancelGesture();
 
     const transition = ++runtime.transitionId;
+    // The full whoosh is for opening; stepping to the next venture only rings.
+    if (selectedIndex >= 0) {
+      if (runtime.focus > 0.6) sound.station(selectedIndex);
+      else sound.open();
+    } else if (runtime.focus > 0) {
+      sound.close();
+    }
     runtime.phase = selectedIndex < 0 ? "restoring" : "focusing";
     const tween = gsap.to(runtime, {
       focus: selectedIndex < 0 ? 0 : 1,
@@ -661,7 +671,7 @@ export function ExperienceShell({ children, contactEmail }) {
     });
     runtime.finaleSpin = 0;
     runtime.earthRotation.x = runtime.earthRotation.y = 0;
-    setAnnouncement("Every meteor is back where it started.");
+    setAnnouncement(`Every ${site.holiday ? "ornament" : "meteor"} is back where it started.`);
     runtime.invalidate();
   };
 
@@ -698,9 +708,12 @@ export function ExperienceShell({ children, contactEmail }) {
             </a>
           ))}
         </nav>
-        <a className="button contact-button" data-contact href={`mailto:${contactEmail}`} aria-haspopup="dialog">
-          Pitch us <Icon />
-        </a>
+        <div className="header-actions">
+          {site.holiday && <SoundControls />}
+          <a className="button contact-button" data-contact href={`mailto:${contactEmail}`} aria-haspopup="dialog">
+            Pitch us <Icon />
+          </a>
+        </div>
       </header>
 
       <main>
@@ -758,6 +771,8 @@ export function ExperienceShell({ children, contactEmail }) {
                 runtime.backgroundBurst.x = (event.clientX / innerWidth) * 2 - 1;
                 runtime.backgroundBurst.y = 1 - (event.clientY / innerHeight) * 2;
                 runtime.backgroundBurst.sequence++;
+                sound.burst(runtime.backgroundBurst.x);
+                snow.burst(event.clientX, event.clientY);
                 runtime.invalidate();
               }}
               onPointerCancel={() => {
@@ -794,7 +809,7 @@ export function ExperienceShell({ children, contactEmail }) {
                 aria-live="polite"
                 aria-hidden={ready}
               >
-                <span className="scene-loader-ring" aria-hidden="true" />
+                {!ready && <span className="scene-loader-ring" aria-hidden="true" />}
                 <span>{ready ? "" : "Lighting up the sky"}</span>
               </div>
             )}
@@ -943,6 +958,7 @@ export function ExperienceShell({ children, contactEmail }) {
               }}
               onClick={() => {
                 runtime.earthPulse++;
+                sound.gong();
                 runtime.invalidate();
               }}
               hidden={!inFinale || staticView}
@@ -997,14 +1013,18 @@ export function ExperienceShell({ children, contactEmail }) {
                       <span className="pointer-hint">
                         {inFinale
                           ? "Drag to spin Earth · Keep scrolling"
-                          : "Scroll to fly · Drag to spin · Click a meteor"}
+                          : site.holiday
+                            ? "Scroll to fly · Click an ornament · Throw snow at the sky"
+                            : "Scroll to fly · Drag to spin · Click a meteor"}
                       </span>
                       <span className="touch-hint">
                         {exploring
                           ? "Drag to spin · Tap Done to scroll on"
                           : inFinale
                             ? "Swipe on · Use Spin to turn Earth"
-                            : "Swipe to fly · Tap any meteor"}
+                            : site.holiday
+                              ? "Swipe to fly · Tap an ornament"
+                              : "Swipe to fly · Tap any meteor"}
                       </span>
                     </>
                   )}

@@ -1,3 +1,4 @@
+import { SoundControls } from "@/components/holiday/SoundControls";
 import { Icon } from "@/components/Icon";
 import { site } from "@/data/site";
 import { pageMetadata } from "@/lib/seo";
@@ -32,9 +33,12 @@ export default function PrivacyPage() {
         <div className="header-brand">
           <StudioLogo />
         </div>
-        <a className="text-link" href="/">
-          <Icon name="arrow-left" /> Back to home
-        </a>
+        <div className="header-actions">
+          {site.holiday && <SoundControls />}
+          <a className="text-link" href="/">
+            <Icon name="arrow-left" /> Back to home
+          </a>
+        </div>
       </header>
 
       <main id="privacy" className="legal-page">
@@ -158,6 +162,13 @@ export default function PrivacyPage() {
             No cookies are set by this website, and it runs no analytics or tracking tools. The contact form needs no
             cookies either, which is why you won’t see a cookie banner.
           </p>
+          {site.holiday && (
+            <p>
+              The holiday edition of this site plays sounds. If you turn them off or on, your browser remembers that
+              one choice in its local storage. It stays on your device, is never sent to us, and goes away when you
+              clear this site’s data.
+            </p>
+          )}
         </section>
 
         <section aria-labelledby="rights">

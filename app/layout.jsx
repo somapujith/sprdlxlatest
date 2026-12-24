@@ -1,8 +1,12 @@
 import { preload } from "react-dom";
 import { ContactProvider } from "@/components/ContactProvider";
+import { HolidayLayer } from "@/components/holiday/HolidayLayer";
 import { site } from "@/data/site";
 import { jsonLd, organizationSchema, pageMetadata, websiteSchema } from "@/lib/seo";
 import "./globals.css";
+import "./holiday.css";
+import "./holiday-tree.css";
+import "./holiday-village.css";
 
 const verification = {
   ...(process.env.GOOGLE_SITE_VERIFICATION ? { google: process.env.GOOGLE_SITE_VERIFICATION } : {}),
@@ -52,7 +56,7 @@ export const viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#0b0d10",
+  themeColor: site.holiday ? "#060b14" : "#0b0d10",
   colorScheme: "dark",
 };
 
@@ -62,13 +66,14 @@ export default function RootLayout({ children }) {
   preload("/fonts/manrope-latin-variable.woff2", { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
 
   return (
-    <html lang={site.language} data-scroll-behavior="smooth">
+    <html lang={site.language} className={site.holiday ? "holiday" : undefined} data-scroll-behavior="smooth">
       <head>
         <link rel="describedby" href="/llms.txt" type="text/plain" />
       </head>
       <body>
         <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd({ "@graph": [organizationSchema(), websiteSchema()] })} />
         <ContactProvider email={site.contactEmail}>{children}</ContactProvider>
+        {site.holiday && <HolidayLayer />}
       </body>
     </html>
   );

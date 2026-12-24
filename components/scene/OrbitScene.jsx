@@ -22,6 +22,7 @@ import {
   Vector3,
 } from "three";
 import { projects } from "@/data/projects";
+import { site } from "@/data/site";
 import {
   canActivate,
   dragTarget,
@@ -32,6 +33,8 @@ import {
   orbitTransform,
   sceneIndices,
 } from "@/lib/gestures";
+import { sound } from "@/lib/holiday/sound";
+import { baubleLanding, createBauble, createHolidayEnvironment, createLogoMedallion, createMedallionPlacement } from "@/lib/scene/bauble";
 import { createEarth, earthFraming, EARTH_RADIUS, IMPACT_NORMAL } from "@/lib/scene/earth";
 import { createLightAxis } from "@/lib/scene/lightAxis";
 import { createLivingSpace } from "@/lib/scene/livingSpace";
@@ -53,6 +56,7 @@ import {
   stationPosition,
   stationT,
 } from "@/lib/scene/timeline";
+import { createWinter, STAR_Y } from "@/lib/scene/winter";
 
 const COUNT = projects.length;
 const { lastProject: LAST, rig: RIG, earth: EARTH } = sceneIndices(COUNT);
@@ -64,6 +68,7 @@ const MAX_STEP = { pointer: 0.05, touch: 0.1 };
 const QUALITY_DESKTOP = { frames: 180, slowFrame: 0.024, idleGap: 0.2, repeat: false, rule: "average" };
 const QUALITY_TOUCH = { frames: 120, slowFrame: 0.022, idleGap: 0.5, repeat: true, rule: "majority" };
 const SIXTY_FPS_BUDGET = 1 / 30 + 0.001;
+const IDLE_SAMPLE = { window: null, lower: false };
 const freshQualityWindow = () => ({ total: 0, samples: 0, slow: 0, done: false, best: Infinity });
 
 function sampleQuality(window, delta, rules) {
@@ -82,19 +87,128 @@ function sampleQuality(window, delta, rules) {
   return { window: { ...freshQualityWindow(), best, done: lower || !rules.repeat }, lower };
 }
 
+// The holiday scene is heavier, so it reacts faster and in smaller steps. It
+// only ever steps down: resolution never bounces back and forth.
+const TIERS = { pointer: [1.5, 1.25, 1, 0.8], touch: [1.25, 1, 0.8] };
+const freshTier = (touch) => {
+  const steps = TIERS[touch ? "touch" : "pointer"];
+  const density = typeof devicePixelRatio === "undefined" ? 1 : devicePixelRatio;
+  const start = steps.findIndex((dpr) => dpr <= density);
+  return { steps, start, at: Math.max(0, start), total: 0, samples: 0, before: 0, stuck: 0, settle: 1.2 };
+};
+
+/** Feeds one frame time to the tier; returns whether it just stepped down. */
+function stepTier(tier, delta) {
+  // Skip warm-up, the frames after each change, and any pause in rendering.
+  if (delta >= 0.2) tier.settle = Math.max(tier.settle, 0.3);
+  if (tier.settle > 0) {
+    tier.settle -= Math.min(delta, 0.05);
+    tier.total = tier.samples = 0;
+    return false;
+  }
+  // One hitch shouldn't count like a second of slowness.
+  tier.total += Math.min(delta, 0.06);
+  if (++tier.samples < 20 || tier.total < 0.75) return false;
+  const average = tier.total / tier.samples;
+  tier.total = tier.samples = 0;
+  // Fewer pixels didn't help last time: the limit is elsewhere, so leave it.
+  if (tier.before && average > tier.before * 0.93) tier.stuck++;
+  tier.before = 0;
+  if (average < 0.0205 || tier.stuck > 1 || tier.at >= tier.steps.length - 1) return false;
+  tier.at++;
+  tier.before = average;
+  tier.settle = 0.3;
+  return true;
+}
+
 const clampLabel = (value, min, max) => Math.max(min, Math.min(max, value));
 const overlaps = (a, b) => a.x < b.x + b.width + 8 && a.x + a.width + 8 > b.x && a.y < b.y + b.height + 6 && a.y + a.height + 6 > b.y;
 
-/** Places project labels under their meteors without overlapping. */
-function layoutLabels(anchors, width, height, phone) {
+// A nudged ornament swings on its thread and settles, like a real one.
+const SWING = { stiffness: 11, damping: 0.95, kick: 0.3, thread: 2.1 };
+
+// What was last written to each element, so a frame only touches what changed.
+const written = new WeakMap();
+const changed = (element, key, value) => {
+  let last = written.get(element);
+  if (!last) written.set(element, (last = {}));
+  if (last[key] === value) return false;
+  last[key] = value;
+  return true;
+};
+const setStyle = (element, key, value) => {
+  if (changed(element, key, value)) element.style[key] = value;
+};
+/** Enough decimals for the eye, few enough that a settled value stops changing. */
+const fixed = (value, digits = 3) => String(+value.toFixed(digits));
+
+/** One step of a damped pendulum; returns whether it is still moving. */
+function stepSwing(swing, dt) {
+  const step = Math.min(dt, 1 / 30);
+  for (const axis of ["x", "z"]) {
+    const speed = axis === "x" ? "vx" : "vz";
+    swing[speed] += (-SWING.stiffness * swing[axis] - SWING.damping * swing[speed]) * step;
+    swing[axis] += swing[speed] * step;
+  }
+  if (Math.abs(swing.x) + Math.abs(swing.z) + Math.abs(swing.vx) + Math.abs(swing.vz) > 0.002) return true;
+  swing.x = swing.z = swing.vx = swing.vz = 0;
+  return false;
+}
+
+/**
+ * How high the tree reaches. On phones the intro fills the upper half of the
+ * screen, so there the star goes just below it.
+ */
+function treeTop(stage) {
+  const copy = stage?.querySelector(".hero-copy");
+  if (!copy || stage.clientWidth >= 700) return STAR_Y;
+  const below = copy.getBoundingClientRect().bottom - stage.getBoundingClientRect().top + 32;
+  // The first station's camera is at 10.5 and sees about 11.7 across.
+  return MathUtils.clamp(10.5 - ((below - stage.clientHeight / 2) * 11.7) / stage.clientWidth, 5.5, STAR_Y);
+}
+
+/** Whether a label box touches an ornament on screen: its ball, or cap and bow. */
+const touches = (box, { x, y, radius }) =>
+  [[y, radius], [y - radius * 1.2, radius * 0.34]].some(
+    ([cy, r]) => Math.hypot(x - clampLabel(x, box.x, box.x + box.width), cy - clampLabel(cy, box.y, box.y + box.height)) < r,
+  );
+
+/**
+ * Places project labels under their meteors without overlapping. With `beside`,
+ * a label that would land on another meteor moves to the side of its own, and
+ * all of them keep clear of `dock`, the toolbar's box, and of `copy`, the box
+ * of the text on show.
+ */
+function layoutLabels(anchors, width, height, phone, beside = false, dock = null, copy = null) {
   const w = phone ? 152 : 204;
   const h = phone ? 60 : 58;
   const maxX = Math.max(16, width - w - 16);
   const minY = Math.min(100, 0.16 * height);
+  // Keeps `beside` labels above the hint, and on phones below the headline too.
+  const [floor, ceiling] = phone ? [0.4 * height, (dock?.y ?? height - 130) - 44 - h] : [0, height - 70 - h];
   const placed = [];
   for (const anchor of [...anchors].sort((a, b) => a.id - b.id)) {
     const x = clampLabel(anchor.x - w / 2, 16, maxX);
     const y = Math.max(anchor.y, minY);
+    if (beside) {
+      const { disc } = anchor;
+      // Its meteor has left through the top: no label without an ornament.
+      if (disc.y + disc.radius * 0.5 < minY) continue;
+      const middle = Math.max(minY, disc.y - h / 2);
+      const spot = [
+        { x, y },
+        // The label's text is centred in its box, so tuck the box in a little.
+        { x: disc.x + disc.radius - 18, y: middle },
+        { x: disc.x - disc.radius - w + 18, y: middle },
+        { x: disc.x + disc.radius * 0.8, y: disc.y + disc.radius * 0.6 },
+        { x: disc.x - disc.radius * 0.8 - w, y: disc.y + disc.radius * 0.6 },
+      ]
+        .map((candidate) => ({ ...anchor, ...candidate, width: w, height: h }))
+        .find((c) => c.x >= 0 && c.x + w <= width && c.y > floor && c.y < ceiling && !(dock && overlaps(c, dock)) && !(copy && overlaps(c, copy)) && placed.every((p) => !overlaps(c, p)) && anchors.every((other) => other === anchor || !touches(c, other.disc)));
+      // Nowhere clear: better no label than one printed over another ornament.
+      if (spot) placed.push(spot);
+      continue;
+    }
     const candidates = [];
     for (const dy of [0, h + 8, (h + 8) * 2]) {
       for (const dx of [0, w + 10, -w - 10]) {
@@ -200,12 +314,18 @@ export function OrbitScene({ runtime, onReady, onError, onSelect, exploreTouch, 
   const { gl, scene, camera, size, invalidate, setDpr, events } = useThree();
 
   const scratch = useMemo(() => ({ projected: new Vector3(), corner: new Vector3(), lookTarget: new Vector3() }), []);
-  const lightAxis = useMemo(() => createLightAxis(stationT(LAST)), []);
+  const starY = useMemo(() => treeTop(runtime.stage), [runtime]);
+  const lightAxis = useMemo(() => createLightAxis(stationT(LAST), site.holiday ? (15 - starY) / 30 : 0), [starY]);
   const rig = lightAxis.root;
   // No city markers on the globe — just Earth, its atmosphere and the impact pulse.
-  const earth = useMemo(() => createEarth([]), []);
+  const earth = useMemo(() => createEarth([], undefined, site.holiday), []);
   const framing = useMemo(() => earthFraming(size.width, size.height, EARTH_RADIUS), [size.width, size.height]);
-  const space = useMemo(createLivingSpace, []);
+  const space = useMemo(() => {
+    const created = createLivingSpace();
+    // The winter sky brings its own aurora; don't pay for two.
+    if (site.holiday) created.root.getObjectByName("Living space aurora").visible = false;
+    return created;
+  }, []);
   const flightStart = useMemo(() => new Vector3(), []);
   const constellation = useMemo(() => createConstellation(COUNT), []);
   const stations = useMemo(() => projects.map((_, i) => stationPosition(i)), []);
@@ -213,9 +333,12 @@ export function OrbitScene({ runtime, onReady, onError, onSelect, exploreTouch, 
   const stationWorld = useMemo(() => new Vector3(), []);
   const lightColors = useMemo(() => projects.map((p) => new Color(p.light ?? "#91bcff")), []);
   const axisAccent = useMemo(() => new Color(), []);
-  const moons = useMemo(() => createMoons(lightColors), [lightColors]);
+  const moons = useMemo(() => (site.holiday ? createMoons(lightColors, 24, 16) : createMoons(lightColors)), [lightColors]);
   const landingGlow = useMemo(() => new Color(0.3, 1, 0.72), []);
-  const meteors = useMemo(() => projects.map((project) => createMeteor(project)), []);
+  const meteors = useMemo(() => {
+    const shapes = new Map();
+    return projects.map((project) => (site.holiday ? createBauble(project, shapes) : createMeteor(project)));
+  }, []);
   const meteorRoots = useMemo(() => meteors.map((m) => m.root), [meteors]);
   const materialStates = useMemo(
     () =>
@@ -240,7 +363,16 @@ export function OrbitScene({ runtime, onReady, onError, onSelect, exploreTouch, 
   const hoverPads = useMemo(() => meteorRoots.map((root) => Number(root.userData.hoverEnvelopePadding)), [meteorRoots]);
   const maxHoverRadius = useMemo(() => Math.max(...closedRadii.map((r, i) => r + hoverPads[i])), [closedRadii, hoverPads]);
   const maxOpenRadius = useMemo(() => Math.max(...meteorRoots.map((root) => Number(root.userData.maxOpenRadius))), [meteorRoots]);
-  const landingDistance = useMemo(() => impactDistance(meteorRoots[LAST], IMPACT_NORMAL), [meteorRoots]);
+  const landingDistance = useMemo(
+    () => (site.holiday ? baubleLanding(EARTH_RADIUS, 0.48) : impactDistance(meteorRoots[LAST], IMPACT_NORMAL)),
+    [meteorRoots],
+  );
+  // Added after every radius above is measured, so the caps don't change framing.
+  const winter = useMemo(() => {
+    if (!site.holiday) return null;
+    const compact = matchMedia("(max-width: 700px), (pointer: coarse)").matches;
+    return createWinter({ meteors: meteorRoots, lastStationY: stations[LAST].y, compact, starY });
+  }, [meteorRoots, stations, starY]);
   const placeBadge = useMemo(() => projects.map(() => null), []);
   const showBadge = useMemo(() => projects.map(() => null), []);
   const tetherStart = useMemo(() => projects.map((_, i) => spectrum(stationT(i), new Color())), []);
@@ -263,22 +395,32 @@ export function OrbitScene({ runtime, onReady, onError, onSelect, exploreTouch, 
       focused: -1,
       weights: projects.map(() => 0),
       hoverWeights: projects.map(() => 0),
+      swings: projects.map(() => ({ x: 0, z: 0, vx: 0, vz: 0 })),
       pointerInside: false,
       qualityWindow: freshQualityWindow(),
+      tier: freshTier(typeof matchMedia !== "undefined" && matchMedia("(max-width: 700px), (pointer: coarse)").matches),
+      drawn: false,
+      dock: null,
+      introBox: null,
+      chapterBox: null,
       touch: typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches,
       quality: typeof matchMedia !== "undefined" && matchMedia("(max-width: 700px), (pointer: coarse)").matches ? 1.25 : 1.5,
       lastFocus: 0,
+      hovered: -1,
       capture: null,
     }),
     [],
   );
 
+  // Before the shader warm-up below, so the trimmings compile with the rest.
+  useEffect(() => winter?.attach(rig), [winter, rig]);
+
   // Embedded logo badges, one per meteor holder.
   useEffect(() => {
     let cancelled = false;
     const badges = holders.map((holder, i) => {
-      const badge = createLogoBadge(holder, projects[i], invalidate);
-      placeBadge[i] = createBadgePlacement(holder, badge.group, closedRadii[i]);
+      const badge = (site.holiday ? createLogoMedallion : createLogoBadge)(holder, projects[i], invalidate);
+      placeBadge[i] = site.holiday ? createMedallionPlacement(holder, badge.group) : createBadgePlacement(holder, badge.group, closedRadii[i]);
       showBadge[i] = badge.setPresence;
       return badge;
     });
@@ -311,18 +453,28 @@ export function OrbitScene({ runtime, onReady, onError, onSelect, exploreTouch, 
   // Environment, shader warm-up, readiness and global gesture safety nets.
   useEffect(() => {
     let alive = true;
-    const environment = createStudioEnvironment(gl);
-    scene.environment = environment.texture;
-    scene.environmentIntensity = 1.25;
-    state.shadersReady = false;
-    gl.compileAsync(scene, camera).then(
-      () => {
-        if (!alive) return;
-        state.shadersReady = true;
-        invalidate();
-      },
-      () => alive && onError(),
-    );
+    let environment = null;
+    state.shadersReady = state.drawn = false;
+    // Nothing is drawn until every shader is linked: drawing earlier would
+    // wait for them on the main thread. The holiday scene also takes a breath
+    // between its bigger steps, so the page stays responsive while it loads.
+    const breathe = () => (site.holiday ? new Promise((resolve) => setTimeout(resolve)) : null);
+    const prepare = async () => {
+      await breathe();
+      if (!alive) return;
+      environment = site.holiday ? await createHolidayEnvironment(gl) : createStudioEnvironment(gl);
+      if (!alive) return environment.dispose();
+      scene.environment = environment.texture;
+      scene.environmentIntensity = 1.25;
+      await breathe();
+      if (!alive) return;
+      await Promise.all([gl.compileAsync(scene, camera), winter?.compile(gl)]);
+      if (!alive) return;
+      state.shadersReady = true;
+      state.tier.settle = 1.2;
+      invalidate();
+    };
+    prepare().catch(() => alive && onError());
 
     const contextLost = (event) => {
       event.preventDefault();
@@ -386,7 +538,7 @@ export function OrbitScene({ runtime, onReady, onError, onSelect, exploreTouch, 
 
     let announced = false;
     const unsubscribe = addAfterEffect(() => {
-      if (!announced && state.assetsReady && state.shadersReady) {
+      if (!announced && state.assetsReady && state.shadersReady && (state.drawn || !runtime.visible)) {
         announced = true;
         onReady();
       }
@@ -399,7 +551,7 @@ export function OrbitScene({ runtime, onReady, onError, onSelect, exploreTouch, 
       cancel();
       unsubscribe();
       runtime.cancelGesture = () => {};
-      environment.dispose();
+      environment?.dispose();
       scene.environment = null;
       gl.domElement.removeEventListener("webglcontextlost", contextLost);
       gl.domElement.removeEventListener("pointerenter", enter);
@@ -413,7 +565,7 @@ export function OrbitScene({ runtime, onReady, onError, onSelect, exploreTouch, 
       document.removeEventListener("visibilitychange", visibility);
       runtime.invalidate = () => {};
     };
-  }, [gl, scene, camera, onReady, onError, runtime, invalidate, state]);
+  }, [gl, scene, camera, onReady, onError, runtime, invalidate, state, winter]);
 
   useEffect(
     () => () => {
@@ -422,20 +574,48 @@ export function OrbitScene({ runtime, onReady, onError, onSelect, exploreTouch, 
       lightAxis.dispose();
       constellation.dispose();
       moons.dispose();
+      winter?.dispose();
       meteorRoots.forEach(disposeObject);
     },
-    [rig, meteorRoots, constellation, lightAxis, earth, space, moons],
+    [rig, meteorRoots, constellation, lightAxis, earth, space, moons, winter],
   );
 
   useEffect(() => {
-    earth.load(invalidate);
-  }, [earth, invalidate]);
+    earth.load((photo) => {
+      // Upload it now rather than in the middle of the landing.
+      gl.initTexture(photo);
+      invalidate();
+    });
+  }, [earth, invalidate, gl]);
 
   useEffect(() => {
     runtime.cancelGesture();
     gl.domElement.style.touchAction = exploreTouch ? "none" : "pan-y pinch-zoom";
     invalidate();
   }, [size, exploreTouch, invalidate, gl, runtime]);
+
+  // Boxes in the stage for the labels to avoid. The hint pushes the toolbar
+  // sideways as its text changes, and the chapter's copy changes too, so all
+  // of them are watched rather than measured every frame.
+  useEffect(() => {
+    const { stage } = runtime;
+    if (!site.holiday || !stage) return;
+    const [toolbar, hint, intro, chapter] = [".scene-toolbar", ".motion-hint", ".hero-copy", ".chapter-copy"].map((name) => stage.querySelector(name));
+    const measure = (element, snow = 0) => {
+      if (!element) return null;
+      const box = element.getBoundingClientRect();
+      const origin = stage.getBoundingClientRect();
+      return { x: box.left - origin.left, y: box.top - origin.top - snow, width: box.width, height: box.height + snow };
+    };
+    const observer = new ResizeObserver(() => {
+      state.dock = measure(toolbar, 12);
+      state.introBox = measure(intro);
+      state.chapterBox = measure(chapter);
+      invalidate();
+    });
+    for (const element of [stage, toolbar, hint, intro, chapter]) if (element) observer.observe(element);
+    return () => observer.disconnect();
+  }, [runtime, state, invalidate]);
 
   useFrame((_, rawDelta) => {
     runtime.sceneFrames++;
@@ -450,6 +630,7 @@ export function OrbitScene({ runtime, onReady, onError, onSelect, exploreTouch, 
       state.burstAt = state.effectTime;
       state.burst.x = runtime.backgroundBurst.x;
       state.burst.y = runtime.backgroundBurst.y;
+      winter?.kick(0.8);
     }
     state.burst.age = state.effectTime - state.burstAt;
     if (runtime.earthPulse !== state.earthSequence) {
@@ -487,8 +668,9 @@ export function OrbitScene({ runtime, onReady, onError, onSelect, exploreTouch, 
 
     if (runtime.stage) {
       const visibility = 1 - exit * (1 - focus);
-      runtime.stage.style.setProperty("--stage-visibility", String(visibility));
-      runtime.stage.style.visibility = visibility < 0.001 ? "hidden" : "visible";
+      const shown = fixed(visibility);
+      if (changed(runtime.stage, "--stage-visibility", shown)) runtime.stage.style.setProperty("--stage-visibility", shown);
+      setStyle(runtime.stage, "visibility", visibility < 0.001 ? "hidden" : "visible");
     }
 
     const phases = finalePhases(landing);
@@ -499,11 +681,18 @@ export function OrbitScene({ runtime, onReady, onError, onSelect, exploreTouch, 
       runtime.inFinale = inFinale;
       runtime.cancelGesture();
       onFinale(inFinale);
+      if (inFinale) state.landed = false;
+    }
+    if (inFinale && !state.landed && phases.fusion > 0.01) {
+      state.landed = true;
+      if (runtime.visible && runtime.selected < 0) sound.landing();
     }
     const active = Math.min(LAST, Math.round(station));
     if (active !== runtime.activeIndex) {
       runtime.activeIndex = active;
       onChapter(active);
+      winter?.kick(0.45);
+      if (!inFinale && runtime.selected < 0) sound.station(active);
     }
 
     // Camera: descend the axis; frame the focused project; settle on Earth.
@@ -537,6 +726,17 @@ export function OrbitScene({ runtime, onReady, onError, onSelect, exploreTouch, 
     space.root.position.z -= 12;
     space.update(state.spaceTime, state.pointer, (1 - focus) * (1 - exit), runtime.reduced ? null : state.burst);
 
+    winter?.update({
+      time: state.spaceTime,
+      dt,
+      pointer: state.pointer,
+      burst: runtime.reduced ? null : state.burst,
+      strength: (1 - focus * 0.45) * (1 - exit),
+      treeStrength: (1 - rise) * (1 - focus),
+      progress,
+      station,
+    });
+
     const rigAngle = 1.42 * station + runtime.rotations[RIG].y + 0.35 * runtime.rotations[RIG].x + runtime.orbitOffsets[RIG];
     rig.position.set(0, 8 * rise, -(5 * focus) - 6 * rise);
     rig.rotation.set(0, rigAngle, 0);
@@ -547,8 +747,9 @@ export function OrbitScene({ runtime, onReady, onError, onSelect, exploreTouch, 
 
     earth.update(landing, cameraY, focus, runtime.earthRotation, runtime.reduced ? 1 : (state.effectTime - state.earthAt) / 1.7, framing, settle);
     if (runtime.earthButton) {
-      runtime.earthButton.disabled = !earth.root.visible || exit > 0.999 || focus > 0.01;
-      runtime.earthButton.style.visibility = runtime.earthButton.disabled ? "hidden" : "visible";
+      const off = !earth.root.visible || exit > 0.999 || focus > 0.01;
+      if (changed(runtime.earthButton, "disabled", off)) runtime.earthButton.disabled = off;
+      setStyle(runtime.earthButton, "visibility", off ? "hidden" : "visible");
     }
 
     const lower = Math.floor(station);
@@ -560,19 +761,31 @@ export function OrbitScene({ runtime, onReady, onError, onSelect, exploreTouch, 
       if (!plate) return;
       const nebula = MathUtils.smoothstep(gallery, 0.2, 0.43);
       const sunrise = MathUtils.smoothstep(gallery, 0.62, 0.86);
-      plate.style.opacity = String((i === 0 ? 1 : i === 1 ? nebula : sunrise) * (1 - rise));
+      setStyle(plate, "opacity", fixed((i === 0 ? 1 : i === 1 ? nebula : sunrise) * (1 - rise)));
       const drift = runtime.reduced ? 0 : 9 * Math.sin(0.055 * state.spaceTime + i);
-      plate.style.transform = `translate3d(${-state.pointer.x * (12 + 6 * i) + drift}px,${
-        -32 * Math.sin(progress * Math.PI * 2) - state.pointer.y * (8 + 3 * i) + 0.4 * drift
-      }px,0) scale(${1.1 + 0.06 * progress})`;
+      const x = fixed(-state.pointer.x * (12 + 6 * i) + drift, 1);
+      const y = fixed(-32 * Math.sin(progress * Math.PI * 2) - state.pointer.y * (8 + 3 * i) + 0.4 * drift, 1);
+      setStyle(plate, "transform", `translate3d(${x}px,${y}px,0) scale(${fixed(1.1 + 0.06 * progress, 4)})`);
     });
-    if (runtime.journey) runtime.journey.style.transform = `scaleY(${Math.max(0.025, progress)})`;
+    if (runtime.journey) setStyle(runtime.journey, "transform", `scaleY(${fixed(Math.max(0.025, progress))})`);
     scene.environmentRotation.y = 0.75 * progress;
     scene.environmentIntensity = 0.9 + 0.15 * Math.sin(progress * Math.PI);
 
     const browsing =
       runtime.visible && !runtime.paused && !runtime.reduced && runtime.phase === "browsing" && runtime.selected < 0 && !runtime.gesture && !inFinale && focus < 0.001;
     const hovered = runtime.hoverLabel >= 0 ? runtime.hoverLabel : runtime.hover;
+    if (hovered !== state.hovered) {
+      state.hovered = hovered;
+      if (hovered >= 0 && runtime.selected < 0) sound.hover((holders[hovered].position.x - cameraX) / 5);
+      if (site.holiday && hovered >= 0 && browsing) {
+        // Pushed the way the pointer was travelling, and slightly away from it.
+        const travel = 14 * (runtime.pointer.x - state.pointer.x);
+        const push = Math.abs(travel) > 0.15 ? MathUtils.clamp(travel, -1, 1) : hovered % 2 ? 0.45 : -0.45;
+        const swing = state.swings[hovered];
+        swing.vz = MathUtils.clamp(swing.vz + SWING.kick * push, -SWING.kick, SWING.kick);
+        swing.vx = MathUtils.clamp(swing.vx + 0.35 * SWING.kick, -SWING.kick, SWING.kick);
+      }
+    }
     let hoverMoving = false;
     const anchors = [];
 
@@ -611,6 +824,7 @@ export function OrbitScene({ runtime, onReady, onError, onSelect, exploreTouch, 
       state.hoverWeights[n] = hover;
       hoverMoving ||= hover !== hoverTarget;
       meteors[n].update(open, hover, time);
+      winter?.setCap(n, open, isLast ? smooth01((landing - 0.04) / 0.3) * (1 - focused) : 0);
       const hoverPad = hoverPads[n] * Number(meteor.userData.hoverAmount);
       const others = focus - focused;
 
@@ -623,6 +837,16 @@ export function OrbitScene({ runtime, onReady, onError, onSelect, exploreTouch, 
       const gallerySize = 0.44 + 0.16 * (1 - smooth01(distance - 1)) + 0.92 * (1 - smooth01(distance));
       const baseSize = isLast ? MathUtils.lerp(gallerySize, 0.48, smooth01(phases.flight)) * (1 - 0.999 * phases.absorption) : gallerySize;
       holder.scale.setScalar(baseSize * (1 - 0.35 * others) + focused * ((phone ? phoneFocusScale : 1.06) - baseSize));
+      if (site.holiday) {
+        const swing = state.swings[n];
+        if (runtime.reduced) swing.x = swing.z = swing.vx = swing.vz = 0;
+        else if (!runtime.paused && stepSwing(swing, dt)) hoverMoving = true;
+        const free = (1 - focus) * (isLast ? 1 - smooth01(landing / 0.06) : 1);
+        const thread = SWING.thread * holder.scale.x;
+        holder.rotation.set(swing.x * free, 0, swing.z * free);
+        holder.position.x += thread * Math.sin(holder.rotation.z);
+        holder.position.z -= thread * Math.sin(holder.rotation.x);
+      }
       holder.visible =
         (focus < 0.995 && (isLast ? phases.absorption < 0.999 : rise < 0.995) && Math.abs(y - cameraY) < (phone ? 10 : 8)) || focused > 0.001;
 
@@ -668,8 +892,9 @@ export function OrbitScene({ runtime, onReady, onError, onSelect, exploreTouch, 
         state.finaleSpin.setFromAxisAngle(IMPACT_NORMAL, runtime.finaleSpin * amount);
         meteor.quaternion.premultiply(state.finaleSpin);
         if (runtime.finaleMeteorButton) {
-          runtime.finaleMeteorButton.disabled = !holder.visible || !inFinale || exit > 0.999 || focus > 0.01;
-          runtime.finaleMeteorButton.style.visibility = runtime.finaleMeteorButton.disabled ? "hidden" : "visible";
+          const off = !holder.visible || !inFinale || exit > 0.999 || focus > 0.01;
+          if (changed(runtime.finaleMeteorButton, "disabled", off)) runtime.finaleMeteorButton.disabled = off;
+          setStyle(runtime.finaleMeteorButton, "visibility", off ? "hidden" : "visible");
         }
       }
 
@@ -698,46 +923,55 @@ export function OrbitScene({ runtime, onReady, onError, onSelect, exploreTouch, 
         scratch.projected.copy(holder.position).project(camera);
         const onScreen = box.right >= 0 && box.left <= size.width && box.bottom >= 0 && box.top <= size.height;
         if (scratch.projected.z > -1 && scratch.projected.z < 1 && onScreen) {
-          anchors.push({ id: n, x: (box.left + box.right) / 2, y: box.bottom + 8, priority: nearness });
+          // The box allows for hover and depth; the body on screen is smaller.
+          const disc = { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2, radius: (box.bottom - box.top) * 0.42 };
+          anchors.push({ id: n, x: (box.left + box.right) / 2, y: box.bottom + 8, priority: nearness, disc });
         }
       }
     });
     moons.flush();
 
-    const placed = layoutLabels(anchors, size.width, size.height, phone);
+    const placed = layoutLabels(anchors, size.width, size.height, phone, site.holiday, state.dock, gallery < 0.045 ? state.introBox : gallery > 0.065 ? state.chapterBox : null);
     runtime.labels.forEach((label, i) => {
       if (!label) return;
       const spot = placed.find((p) => p.id === i);
       const shown = spot && spot.y < size.height - (phone ? 144 : 70);
-      label.classList.toggle("is-hovered", state.hoverWeights[i] > 0.05);
-      label.style.visibility = shown ? "visible" : "hidden";
-      label.style.opacity = shown ? "1" : "0";
-      label.tabIndex = shown ? 0 : -1;
-      if (spot) label.style.transform = `translate3d(${Math.round(spot.x)}px,${Math.round(spot.y)}px,0)`;
+      const lit = state.hoverWeights[i] > 0.05;
+      if (changed(label, "lit", lit)) label.classList.toggle("is-hovered", lit);
+      setStyle(label, "visibility", shown ? "visible" : "hidden");
+      setStyle(label, "opacity", shown ? "1" : "0");
+      if (changed(label, "tabIndex", shown ? 0 : -1)) label.tabIndex = shown ? 0 : -1;
+      if (spot) setStyle(label, "transform", `translate3d(${Math.round(spot.x)}px,${Math.round(spot.y)}px,0)`);
     });
     if (constellation.lines.visible) constellation.commit();
 
     if (runtime.intro) {
       const opacity = (1 - MathUtils.smoothstep(gallery, 0.012, 0.052)) * (1 - focus);
-      runtime.intro.style.opacity = String(opacity);
-      runtime.intro.style.transform = `translateY(${-(70 * gallery)}px)`;
-      runtime.intro.style.visibility = opacity > 0.02 ? "visible" : "hidden";
+      setStyle(runtime.intro, "opacity", fixed(opacity));
+      setStyle(runtime.intro, "transform", `translateY(${fixed(-70 * gallery, 1)}px)`);
+      setStyle(runtime.intro, "visibility", opacity > 0.02 ? "visible" : "hidden");
     }
     if (runtime.current) {
       const opacity = MathUtils.smoothstep(gallery, 0.06, 0.1) * (1 - focus) * (1 - rise);
-      runtime.current.style.opacity = String(opacity);
-      runtime.current.style.visibility = opacity > 0.02 ? "visible" : "hidden";
+      setStyle(runtime.current, "opacity", fixed(opacity));
+      setStyle(runtime.current, "visibility", opacity > 0.02 ? "visible" : "hidden");
     }
     if (runtime.finale) {
       const opacity = smooth01((landing - 0.54) / 0.3) * (1 - focus);
-      runtime.finale.style.opacity = String(opacity);
-      runtime.finale.style.visibility = opacity > 0.02 && exit < 0.999 ? "visible" : "hidden";
-      runtime.finale.style.transform = `translateY(${(1 - opacity) * 16}px)`;
+      setStyle(runtime.finale, "opacity", fixed(opacity));
+      setStyle(runtime.finale, "visibility", opacity > 0.02 && exit < 0.999 ? "visible" : "hidden");
+      setStyle(runtime.finale, "transform", `translateY(${fixed((1 - opacity) * 16, 1)}px)`);
     }
 
     if (runtime.visible && !runtime.reduced && !runtime.paused) {
-      const sample = sampleQuality(state.qualityWindow, rawDelta, state.touch ? QUALITY_TOUCH : QUALITY_DESKTOP);
-      state.qualityWindow = sample.window;
+      if (site.holiday) {
+        const { tier } = state;
+        if (stepTier(tier, rawDelta)) winter.setDetail(tier.steps[tier.at]);
+        // Compared every frame, as a canvas resize puts the default back.
+        if (tier.at > Math.max(0, tier.start) && gl.getPixelRatio() !== tier.steps[tier.at]) setDpr(tier.steps[tier.at]);
+      }
+      const sample = site.holiday ? IDLE_SAMPLE : sampleQuality(state.qualityWindow, rawDelta, state.touch ? QUALITY_TOUCH : QUALITY_DESKTOP);
+      if (sample.window) state.qualityWindow = sample.window;
       if (sample.lower) {
         state.quality = 1;
         setDpr(1);
@@ -764,6 +998,15 @@ export function OrbitScene({ runtime, onReady, onError, onSelect, exploreTouch, 
     }
   });
 
+  // Draws after everything above has moved, and only when there is something to
+  // see (a positive priority hands rendering over to us).
+  useFrame(() => {
+    if (!state.shadersReady || !runtime.visible) return;
+    winter?.paint(gl, size.width, size.height);
+    gl.render(scene, camera);
+    state.drawn = true;
+  }, 1);
+
   // ---------------------------------------------------------- interaction
 
   const applyDrag = (event) => {
@@ -773,6 +1016,12 @@ export function OrbitScene({ runtime, onReady, onError, onSelect, exploreTouch, 
     if (!gesture.allowManipulation || gesture.mode === "pending") return;
     runtime.phase = "dragging";
     gl.domElement.style.cursor = "grabbing";
+    const moved = Math.hypot(event.clientX - (gesture.soundX ?? event.clientX), event.clientY - (gesture.soundY ?? event.clientY));
+    if (gesture.soundX === undefined || moved > 46) {
+      gesture.soundX = event.clientX;
+      gesture.soundY = event.clientY;
+      if (moved) sound.sleighBells(1, (event.clientX / size.width) * 2 - 1);
+    }
     if (gesture.target === "rig") {
       runtime.rotations[RIG].y = orbitTransform(gesture, event.clientX, event.clientY, size.height);
     } else if (gesture.target === "object") {
@@ -844,6 +1093,7 @@ export function OrbitScene({ runtime, onReady, onError, onSelect, exploreTouch, 
     if (activate && gesture.target === "earth") {
       earth.setTouchPoint(event.point);
       runtime.earthPulse++;
+      sound.gong();
     } else if (activate && gesture.index < COUNT) {
       if (runtime.inFinale) runtime.finaleMeteorButton?.focus({ preventScroll: true });
       onSelect(gesture.index);
@@ -929,6 +1179,7 @@ export function OrbitScene({ runtime, onReady, onError, onSelect, exploreTouch, 
       />
       <primitive object={earth.trail} />
       <primitive object={space.root} />
+      {winter && <primitive object={winter.root} />}
       <Asteroids runtime={runtime} />
     </>
   );

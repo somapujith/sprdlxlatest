@@ -7,6 +7,9 @@ const url = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.sprdlx.co").replac
 
 export const site = {
   name: "SPRDLX",
+  // Christmas edition: snow, sound, the light-up tree, the village. Set to
+  // false after the holidays and the site goes back to its everyday look.
+  holiday: true,
   alternateNames: ["Super Deluxe Studios", "SPRDLX Studio"],
   legalName: "Super Deluxe Studios", // TODO: confirm the registered legal entity for the privacy policy
   url,
@@ -16,7 +19,7 @@ export const site = {
   title: "SPRDLX | AI Venture Studio in India — From Spark to Company",
   // Long form, used by llms.txt and structured data.
   description:
-    "SPRDLX is an AI venture studio in India that turns early sparks into companies and backs them. The portfolio: Volery, Anthill Ventures, Esthetic Insights, Lipi, Meter Mama, Pulp and Sunday Everyday.",
+    "SPRDLX is an AI venture studio in India that turns early sparks into companies and backs them. The portfolio: Volery, Anthill Ventures, Esthetic Insights, Lipi, Jalebi Games, Pulp and Sunday Everyday.",
   // Search-snippet length (≤ 160 characters), used for <meta name="description">.
   metaDescription:
     "SPRDLX is an AI venture studio in India. We build and back companies like Volery, Anthill Ventures, Esthetic Insights, Lipi, Pulp and Sunday Everyday.",

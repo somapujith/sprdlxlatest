@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { SoundControls } from "@/components/holiday/SoundControls";
 import { Icon } from "@/components/Icon";
 import { ProjectMark, ProjectStatus } from "@/components/ProjectBits";
 import { getProject, hostnameOf, projects } from "@/data/projects";
@@ -95,9 +96,12 @@ export default async function CaseStudyPage({ params }) {
         <div className="header-brand">
           <StudioLogo />
         </div>
-        <a className="text-link" href="/#projects">
-          <Icon name="arrow-left" /> All ventures
-        </a>
+        <div className="header-actions">
+          {site.holiday && <SoundControls />}
+          <a className="text-link" href="/#projects">
+            <Icon name="arrow-left" /> All ventures
+          </a>
+        </div>
       </header>
 
       <main id="case-study" className="standalone-case">
@@ -122,7 +126,13 @@ export default async function CaseStudyPage({ params }) {
               <span className="identity-coordinate">
                 {site.name} · {number}
               </span>
-              <ProjectMark project={project} />
+              {site.holiday ? (
+                <div className="identity-bauble">
+                  <ProjectMark project={project} />
+                </div>
+              ) : (
+                <ProjectMark project={project} />
+              )}
               <div className="identity-caption">
                 <span>{project.title}</span>
                 <span>{project.category}</span>

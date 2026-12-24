@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
+import { site } from "@/data/site";
+
+const OBJECTS = site.holiday ? "ornaments" : "meteors";
 
 /**
  * Bottom-right toolbar of the hero stage: rotate mode, jump to the project
@@ -99,7 +102,7 @@ export function SceneControls({
           ref={rotateButtonRef}
           className="scene-tool rotate-tool"
           type="button"
-          aria-label={exploring ? "Stop spinning and scroll again" : "Spin the meteors"}
+          aria-label={exploring ? "Stop spinning and scroll again" : `Spin the ${OBJECTS}`}
           aria-pressed={exploring}
           aria-describedby="scene-guidance"
           disabled={!ready}
@@ -190,7 +193,7 @@ export function SceneControls({
               }}
             >
               <Icon name="reset" />
-              <span>Put meteors back</span>
+              <span>Put {OBJECTS} back</span>
             </button>
           </>
         )}
